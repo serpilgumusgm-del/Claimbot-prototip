@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HSA - Hasar Sanal Asistanı</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6; }
+        .chat-bubble { max-width: 80%; padding: 12px 16px; border-radius: 12px; position: relative; font-size: 0.95rem; line-height: 1.4; animation: fadeIn 0.3s ease-out; }
+        .user-bubble { background-color: #2563eb; color: white; border-bottom-right-radius: 2px; margin-left: auto; }
+        .bot-bubble { background-color: #ffffff; color: #1f2937; border-bottom-left-radius: 2px; border: 1px solid #e5e7eb; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+        .agent-bubble { background-color: #7e22ce; color: white; border-bottom-left-radius: 2px; box-shadow: 0 1px 3px rgba(126, 34, 206, 0.2); }
+        .system-msg { text-align: center; color: #6b7280; font-size: 0.75rem; margin: 10px 0; font-style: italic; }
+        .typing-indicator span { display: inline-block; width: 6px; height: 6px; background-color: #9ca3af; border-radius: 50%; animation: typing 1.4s infinite ease-in-out both; margin: 0 1px; }
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes typing { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* Custom scrollbar */
+        .chat-container::-webkit-scrollbar { width: 6px; }
+        .chat-container::-webkit-scrollbar-track { background: #f1f1f1; }
+        .chat-container::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 10px; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-white border-b px-4 py-3 flex items-center justify-between shadow-sm z-10">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 relative">
+                <i class="fas fa-robot text-xl" id="avatar-icon"></i>
+                <span class="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-white rounded-full"></span>
+            </div>
+            <div>
+                <h1 class="font-bold text-gray-800" id="chat-title">HSA - Sanal Asistan</h1>
+                <p class="text-xs text-green-600 font-medium" id="chat-status">Çevrimiçi • Yanıt süresi < 1dk</p>
+            </div>
+        </div>
+        <button class="text-gray-400 hover:text-gray-600"><i class="fas fa-ellipsis-v"></i></button>
+    </header>
+
+    <!-- Chat Area -->
+    <main id="chat-box" class="flex-1 overflow-y-auto p-4 chat-container space-y-4 pb-24">
+        <!-- Initial Greeting -->
+        <div class="flex flex-col space-y-2 items-start">
+            <div class="flex items-end gap-2">
+                <div class="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center text-xs text-gray-600"><i class="fas fa-robot"></i></div>
+                <div class="chat-bubble bot-bubble">
+                    Merhaba Selim Bey, ben Hasar Sanal Asistanı (HSA).<br>
+                    Size nasıl yardımcı olabilirim? Dosya numarası veya MIP kayıt numarası ile sorgulama yapabilirsiniz.
+                </div>
+            </div>
+            <span class="text-xs text-gray-400 ml-9">14:00</span>
+        </div>
+    </main>
+
+    <!-- Quick Actions (Scenario Controls) -->
+    <div class="bg-blue-50 border-t border-blue-100 p-2 overflow-x-auto whitespace-nowrap scrollbar-hide">
+        <div class="flex gap-2 px-2" id="scenario-buttons">
+            <button onclick="triggerScenario(1)" class="px-3 py-1.5 bg-white text-blue-600 text-xs font-semibold rounded-full border border-blue-200 hover:bg-blue-100 transition shadow-sm">
+                1. Dosya Durumu Sor
+            </button>
+            <button onclick="triggerScenario(2)" class="px-3 py-1.5 bg-white text-blue-600 text-xs font-semibold rounded-full border border-blue-200 hover:bg-blue-100 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                2. Kesinti Sebebi?
+            </button>
+            <button onclick="triggerScenario(3)" class="px-3 py-1.5 bg-white text-blue-600 text-xs font-semibold rounded-full border border-blue-200 hover:bg-blue-100 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                3. Uzmana Aktar
+            </button>
+            <button onclick="triggerScenario(4)" class="px-3 py-1.5 bg-white text-purple-600 text-xs font-semibold rounded-full border border-purple-200 hover:bg-purple-100 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                4. Çözüm (Maliyet Faturaları)
+            </button>
+        </div>
+    </div>
+
+    <!-- Input Area -->
+    <footer class="bg-white p-3 border-t">
+        <form id="chat-form" onsubmit="handleUserSubmit(event)" class="flex gap-2">
+            <button type="button" class="p-2 text-gray-400 hover:text-gray-600"><i class="fas fa-paperclip"></i></button>
+            <input type="text" id="user-input" class="flex-1 bg-gray-100 text-gray-800 rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" placeholder="Mesajınızı yazın...">
+            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white rounded-full w-10 h-10 flex items-center justify-center transition shadow-md">
+                <i class="fas fa-paper-plane"></i>
+            </button>
+        </form>
+    </footer>
+
+    <script>
+        const chatBox = document.getElementById('chat-box');
+        const userInput = document.getElementById('user-input');
+        const chatTitle = document.getElementById('chat-title');
+        const chatStatus = document.getElementById('chat-status');
+        const avatarIcon = document.getElementById('avatar-icon');
+        const buttons = document.querySelectorAll('#scenario-buttons button');
+        
+        let currentStep = 1;
+
+        // Auto-scroll to bottom
+        function scrollToBottom() {
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        // Add Message Function
+        function addMessage(text, sender, isSystem = false) {
+            const time = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+            
+            if (isSystem) {
+                const sysDiv = document.createElement('div');
+                sysDiv.className = 'system-msg';
+                sysDiv.innerText = text;
+                chatBox.appendChild(sysDiv);
+            } else {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'flex flex-col space-y-1 ' + (sender === 'user' ? 'items-end' : 'items-start');
+                
+                let iconHtml = '';
+                if (sender === 'bot') {
+                    iconHtml = '<div class="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center text-xs text-gray-600"><i class="fas fa-robot"></i></div>';
+                } else if (sender === 'agent') {
+                    iconHtml = '<div class="w-6 h-6 rounded-full bg-purple-600 flex items-center justify-center text-xs text-white"><i class="fas fa-headset"></i></div>';
+                }
+
+                const bubbleClass = sender === 'user' ? 'user-bubble' : (sender === 'agent' ? 'agent-bubble' : 'bot-bubble');
+                
+                const contentHtml = `
+                    <div class="flex items-end gap-2">
+                        ${sender !== 'user' ? iconHtml : ''}
+                        <div class="chat-bubble ${bubbleClass}">
+                            ${text}
+                        </div>
+                    </div>
+                    <span class="text-xs text-gray-400 ${sender === 'user' ? 'mr-1' : 'ml-9'}">${time}</span>
+                `;
+                
+                wrapper.innerHTML = contentHtml;
+                chatBox.appendChild(wrapper);
+            }
+            scrollToBottom();
+        }
+
+        // Typing Indicator
+        function showTyping() {
+            const typingDiv = document.createElement('div');
+            typingDiv.id = 'typing-indicator';
+            typingDiv.className = 'flex items-center gap-2 mb-4 ml-8';
+            typingDiv.innerHTML = `
+                <div class="chat-bubble bot-bubble px-4 py-3">
+                    <div class="typing-indicator"><span></span><span></span><span></span></div>
+                </div>
+            `;
+            chatBox.appendChild(typingDiv);
+            scrollToBottom();
+        }
+
+        function removeTyping() {
+            const el = document.getElementById('typing-indicator');
+            if (el) el.remove();
+        }
+
+        // Scenario Logic
+        function triggerScenario(step) {
+            let userMsg = "";
+            
+            // Disable clicked button immediately
+            buttons[step-1].disabled = true;
+
+            switch(step) {
+                case 1:
+                    userMsg = "2024-T-8941 nolu dosya ve MIP-10923 kaydı hakkında durum nedir?";
+                    addMessage(userMsg, 'user');
+                    userInput.value = "";
+                    
+                    setTimeout(showTyping, 500);
+                    setTimeout(() => {
+                        removeTyping();
+                        addMessage(`<strong>Dosya:</strong> 2024-T-8941<br><strong>Durum:</strong> Ödeme Onayı - Kısmi<br><br><strong>MIP Kaydı Notu:</strong> Eksper raporu yüklendi.<br><strong>Hesaplanan:</strong> 145.000 TL<br><strong>Talep Edilen:</strong> 320.000 TL`, 'bot');
+                        buttons[1].disabled = false; // Enable next button
+                        currentStep = 2;
+                    }, 1500);
+                    break;
+
+                case 2:
+                    userMsg = "Arada çok fark var. Red veya kesinti sebebi nedir?";
+                    addMessage(userMsg, 'user');
+                    
+                    setTimeout(showTyping, 600);
+                    setTimeout(() => {
+                        removeTyping();
+                        addMessage(`Eksper raporunda iki temel kesinti mevcut:<br><br>1. <strong>Eksik Sigorta (%45):</strong> Sigorta bedeli ile rayiç bedel uyumsuz.<br>2. <strong>Kloz İhlali (%10):</strong> Ürünler zemin seviyesinden 10cm yukarıda depolanmamış.`, 'bot');
+                        buttons[2].disabled = false;
+                        currentStep = 3;
+                    }, 2000);
+                    break;
+
+                case 3:
+                    userMsg = "Bu bilgiyle müşteriye gidemem, portföyü kaybederiz. Bir alternatif lazım. Dosya sorumlusuna bağlar mısın?";
+                    addMessage(userMsg, 'user');
+
+                    setTimeout(showTyping, 600);
+                    setTimeout(() => {
+                        removeTyping();
+                        addMessage(`Yetkim dahilinde alternatif sunamıyorum. Sizi Kıdemli Hasar Uzmanı <strong>Merve Hanım</strong>'a aktarıyorum. Lütfen bekleyin...`, 'bot');
+                        
+                        // Handover Simulation
+                        setTimeout(() => {
+                            addMessage("--- Aktarım yapılıyor: Talep No #9921 ---", "", true);
+                            
+                            // Change Interface to 'Human Agent' mode
+                            chatTitle.innerText = "Merve Yılmaz (Hasar Uzmanı)";
+                            chatStatus.innerText = "Yazıyor...";
+                            chatStatus.className = "text-xs text-purple-600 font-medium animate-pulse";
+                            avatarIcon.className = "fas fa-headset text-xl";
+                            avatarIcon.parentElement.className = "w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 relative";
+                            
+                            setTimeout(() => {
+                                chatStatus.innerText = "Çevrimiçi";
+                                chatStatus.classList.remove("animate-pulse");
+                                addMessage(`Selam Selim, dosyayı ve MIP notunu şimdi inceledim. Eksik sigorta oranı matematiksel olarak sistemden geliyor ama bir çıkış yolu bulabiliriz. Sorun tam olarak nerede, müşteri ne diyor?`, 'agent');
+                                buttons[3].disabled = false;
+                                currentStep = 4;
+                            }, 2500);
+
+                        }, 2000);
+                    }, 1500);
+                    break;
+
+                case 4:
+                    userMsg = "Müşteri bedel artışını reddetmişti ama şimdi 40 araçlık filoyu çekmekle tehdit ediyorlar. Elimde onları tutacak bir done lazım.";
+                    addMessage(userMsg, 'user');
+                    
+                    chatStatus.innerText = "Yazıyor...";
+                    setTimeout(() => {
+                        chatStatus.innerText = "Çevrimiçi";
+                        addMessage(`Anladım. Fotoğraflara detaylı baktım.<br><br>1. <strong>Paletler:</strong> Bazı ürünler palet üzerindeymiş. Eski tarihli bir fotoğraf bulurlarsa %10 kesintiyi kaldırırız.<br><br>2. <strong>Eksik Sigorta Stratejisi:</strong> Ürünler hammadde ise "Maliyet Bedeli" üzerinden hesaplama yapabiliriz. Müşteriden <strong>Giriş Maliyet Faturalarını</strong> iste. Bu, eksik sigorta oranını %45'ten %10 seviyelerine çekebilir.`, 'agent');
+                        
+                        setTimeout(() => {
+                            addMessage(`Böylece rakam 145.000 TL'den yaklaşık <strong>270.000 TL</strong>'ye çıkar. Müşteriye 'Sizin için özel inceleme başlattık, maliyet faturalarını gönderin' diyebilirsin.`, 'agent');
+                            // Finish
+                            addMessage("--- Görüşme Sonlandırıldı ---", "", true);
+                        }, 2500);
+
+                    }, 3000);
+                    break;
+            }
+        }
+
+        // Handle Manual Input (Basic Echo for demo purposes if not using buttons)
+        function handleUserSubmit(e) {
+            e.preventDefault();
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            addMessage(text, 'user');
+            userInput.value = '';
+
+            // Simple fallback response if user types manually instead of using scenario buttons
+            setTimeout(showTyping, 500);
+            setTimeout(() => {
+                removeTyping();
+                if (chatTitle.innerText.includes("HSA")) {
+                    addMessage("Şu an demo modundayız. Lütfen senaryo akışı için yukarıdaki butonları kullanınız.", 'bot');
+                } else {
+                    addMessage("Tamamdır, not aldım.", 'agent');
+                }
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
